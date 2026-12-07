@@ -9,7 +9,7 @@
 
 #include <consensus/params.h>
 
-#include <stdint.h>
+#include <cstdint>
 
 #include <randomx.h>
 

@@ -7,11 +7,11 @@
 
 #include <util/macros.h>
 
-#include <config/bitcoin-config.h> // IWYU pragma: keep
+#include <bitcoin-build-config.h> // IWYU pragma: keep
 
 // Check that required client information is defined
 #if !defined(CLIENT_VERSION_MAJOR) || !defined(CLIENT_VERSION_MINOR) || !defined(CLIENT_VERSION_BUILD) || !defined(CLIENT_VERSION_IS_RELEASE) || !defined(COPYRIGHT_YEAR)
-#error Client version information missing: version is not defined by bitcoin-config.h or in any other way
+#error Client version information missing: version is not defined by bitcoin-build-config.h or in any other way
 #endif
 
 //! Copyright string used in Windows .rc files
@@ -33,7 +33,7 @@ static const int CLIENT_VERSION =
                          +     100 * CLIENT_VERSION_MINOR
                          +       1 * CLIENT_VERSION_BUILD;
 
-extern const std::string CLIENT_NAME;
+extern const std::string UA_NAME;
 
 
 std::string FormatFullVersion();
@@ -46,4 +46,8 @@ std::string LicenseInfo();
 
 #endif // WINDRES_PREPROC
 
+#define SCASH_VERSION_STRING "2.2.0-fillory-core-29.3.0"
+#ifndef CLIENT_VERSION_STRING
+#define CLIENT_VERSION_STRING SCASH_VERSION_STRING
+#endif
 #endif // BITCOIN_CLIENTVERSION_H

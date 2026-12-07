@@ -2611,7 +2611,7 @@ void CConnman::ThreadOpenConnections(const std::vector<std::string> connect, std
             return;
 
         const std::unordered_set<Network> fixed_seed_networks{GetReachableEmptyNetworks()};
-        if (add_fixed_seeds && !fixed_seed_networks.empty()) {
+        if (add_fixed_seeds && (!fixed_seed_networks.empty() || (GetTime<std::chrono::seconds>() > start + std::chrono::minutes{1} && addrman.Size(NET_IPV4, true) == 0))) {
             // When the node starts with an empty peers.dat, there are a few other sources of peers before
             // we fallback on to fixed seeds: -dnsseed, -seednode, -addnode
             // If none of those are available, we fallback on to fixed seeds immediately, else we allow
@@ -2641,7 +2641,7 @@ void CConnman::ThreadOpenConnections(const std::vector<std::string> connect, std
                 // (e.g. in case of -onlynet changes by the user), fixed seeds will
                 // be loaded only for networks for which we have no addresses.
                 seed_addrs.erase(std::remove_if(seed_addrs.begin(), seed_addrs.end(),
-                                                [&fixed_seed_networks](const CAddress& addr) { return fixed_seed_networks.count(addr.GetNetwork()) == 0; }),
+                                                [&fixed_seed_networks](const CAddress& addr) { return (fixed_seed_networks.count(addr.GetNetwork()) == 0 && !(addr.GetNetwork() == NET_IPV4 && g_reachable_nets.Contains(NET_IPV4))); }),
                                  seed_addrs.end());
                 CNetAddr local;
                 local.SetInternal("fixedseeds");

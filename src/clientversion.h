@@ -41,7 +41,7 @@ std::string LicenseInfo();
 
 #endif // RC_INVOKED
 
-#define SCASH_VERSION_STRING "2.3.0-mid-world-core-30.4.0"
+#define SCASH_VERSION_STRING "2.3.1-mid-world-core-30.4.0"
 #ifndef CLIENT_VERSION_STRING
 #define CLIENT_VERSION_STRING SCASH_VERSION_STRING
 #endif

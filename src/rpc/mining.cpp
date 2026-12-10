@@ -292,7 +292,7 @@ static RPCHelpMan generatetoaddress()
             "\nGenerate 11 blocks to myaddress\n"
             + HelpExampleCli("generatetoaddress", "11 \"myaddress\"")
             // !SCASH
-            + "If you are using the " PACKAGE_NAME " wallet, you can get a new address to send the newly generated Scash to with:\n"
+            + "If you are using the " CLIENT_NAME " wallet, you can get a new address to send the newly generated Scash to with:\n"
             // !SCASH END
             + HelpExampleCli("getnewaddress", "")
                 },

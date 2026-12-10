@@ -1,3 +1,4 @@
+#include <arith_uint256.h>
 // Copyright (c) 2011-2021 The Bitcoin Core developers
 // Copyright (c) 2024 The Scash developers
 // Distributed under the MIT software license, see the accompanying

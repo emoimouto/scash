@@ -157,8 +157,7 @@ std::string base_uint<BITS>::GetHex() const
 template <unsigned int BITS>
 void base_uint<BITS>::SetHex(const char* psz)
 {
-    base_blob<BITS> b;
-    b.SetHexDeprecated(psz);
+    base_blob<BITS> b = detail::FromUserHex<base_blob<BITS>>(psz).value_or(base_blob<BITS>{});
     for (int x = 0; x < this->WIDTH; ++x) {
         this->pn[x] = ReadLE32(b.begin() + x*4);
     }

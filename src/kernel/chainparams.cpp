@@ -781,8 +781,11 @@ public:
         assert(consensus.hashGenesisBlock == uint256{"e3bf1597a568216022dbda6a0945f09b005d19f041e7158c3cbca9d4029ee82d"});
         assert(genesis.hashMerkleRoot == uint256{"2f7b90fafd8247ee73d213d49699fcfe12a37c608f1d9d1c06f10e43cb6426c6"});
 
-        vFixedSeeds.clear();
         vSeeds.clear();
+        vSeeds.emplace_back("magicalgirlsunite.moe.");
+        vSeeds.emplace_back("scash.pool-pay.com.");
+        vSeeds.emplace_back("satoshicash.cedric-crispin.com.");
+        vFixedSeeds = std::vector<uint8_t>(std::begin(chainparams_seed_scash), std::end(chainparams_seed_scash));
 
         base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,0);
         base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,5);

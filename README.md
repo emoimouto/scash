@@ -3,7 +3,7 @@ Scash Core integration/staging tree
 
 https://scashnetwork.org
 
-> **Forked from:** [scashnetwork/scash](https://github.com/scashnetwork/scash) (upstream: [bitcoin/bitcoin](https://github.com/bitcoin/bitcoin))
+> **Forked from:** [scashnetwork/scash](https://github.com/scashnetwork/scash) 
 
 What is Scash Core?
 -------------------

@@ -17,7 +17,47 @@
 #include <crypto/sha256.h>
 #include <randomx.h>
 #include <logging.h>
-#include <boost/compute/detail/lru_cache.hpp>
+#include <boost/optional.hpp>
+#include <list>
+#include <unordered_map>
+
+template <class Key, class Value>
+class SimpleLRUCache {
+    size_t m_capacity;
+    std::list<std::pair<Key, Value>> m_list;
+    std::unordered_map<Key, typename std::list<std::pair<Key, Value>>::iterator> m_map;
+public:
+    explicit SimpleLRUCache(size_t capacity) : m_capacity(capacity) {}
+    size_t size() const { return m_map.size(); }
+    size_t capacity() const { return m_capacity; }
+    bool empty() const { return m_map.empty(); }
+    bool contains(const Key& key) const { return m_map.find(key) != m_map.end(); }
+    void insert(const Key& key, const Value& value) {
+        auto it = m_map.find(key);
+        if (it != m_map.end()) {
+            it->second->second = value;
+            m_list.splice(m_list.begin(), m_list, it->second);
+            return;
+        }
+        if (m_capacity == 0) return;
+        if (m_map.size() >= m_capacity) {
+            m_map.erase(m_list.back().first);
+            m_list.pop_back();
+        }
+        m_list.emplace_front(key, value);
+        m_map[key] = m_list.begin();
+    }
+    boost::optional<Value> get(const Key& key) {
+        auto it = m_map.find(key);
+        if (it == m_map.end()) return boost::none;
+        m_list.splice(m_list.begin(), m_list, it->second);
+        return it->second->second;
+    }
+    void clear() {
+        m_map.clear();
+        m_list.clear();
+    }
+};
 
 static Mutex rx_caches_mutex;
 
@@ -58,9 +98,9 @@ typedef struct RandomXVMWrapper
 
 using RandomXVMRef = std::shared_ptr<RandomXVMWrapper>;
 
-using LRURandomXCacheRef = std::shared_ptr< boost::compute::detail::lru_cache<int32_t, RandomXCacheRef>>;
-using LRURandomXVMRef = std::shared_ptr< boost::compute::detail::lru_cache<int32_t, RandomXVMRef>>;
-using LRURandomXDatasetRef = std::shared_ptr< boost::compute::detail::lru_cache<int32_t, RandomXDatasetRef>>;
+using LRURandomXCacheRef = std::shared_ptr< SimpleLRUCache<int32_t, RandomXCacheRef>>;
+using LRURandomXVMRef = std::shared_ptr< SimpleLRUCache<int32_t, RandomXVMRef>>;
+using LRURandomXDatasetRef = std::shared_ptr< SimpleLRUCache<int32_t, RandomXDatasetRef>>;
 
 static LRURandomXCacheRef cache_rx_cache;
 static LRURandomXVMRef cache_rx_vm_light;
@@ -530,10 +570,10 @@ static boost::optional<RandomXVMRef> GetVM(int32_t nEpoch)
     static std::once_flag flag;
     std::call_once(flag, []() {
         int n = gArgs.GetIntArg("-randomxvmcachesize", DEFAULT_RANDOMX_VM_CACHE_SIZE);
-        cache_rx_cache = std::make_shared<boost::compute::detail::lru_cache<int32_t, RandomXCacheRef>>(n);
-        cache_rx_vm_light = std::make_shared<boost::compute::detail::lru_cache<int32_t, RandomXVMRef>>(n);
-        cache_rx_vm_fast = std::make_shared<boost::compute::detail::lru_cache<int32_t, RandomXVMRef>>(n);
-        cache_rx_dataset = std::make_shared<boost::compute::detail::lru_cache<int32_t, RandomXDatasetRef>>(n);
+        cache_rx_cache = std::make_shared<SimpleLRUCache<int32_t, RandomXCacheRef>>(n);
+        cache_rx_vm_light = std::make_shared<SimpleLRUCache<int32_t, RandomXVMRef>>(n);
+        cache_rx_vm_fast = std::make_shared<SimpleLRUCache<int32_t, RandomXVMRef>>(n);
+        cache_rx_dataset = std::make_shared<SimpleLRUCache<int32_t, RandomXDatasetRef>>(n);
         LogPrintf("Created RandomX caches of size %d\n", n);
     });
 

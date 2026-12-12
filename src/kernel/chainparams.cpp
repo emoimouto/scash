@@ -745,7 +745,7 @@ public:
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
         consensus.vDeployments[Consensus::DEPLOYMENT_TAPROOT].min_activation_height = 0; // No activation delay
 
-        consensus.nMinimumChainWork = uint256{};
+        consensus.nMinimumChainWork = uint256{"000000000000000000000000000000000000000000000000000003d2ecaba6452e"}; // 157000
         consensus.defaultAssumeValid = uint256{};
 
         // The half life for the ASERT DAA. For every (nASERTHalfLife) seconds behind schedule the blockchain gets,
@@ -803,9 +803,10 @@ public:
         };
 
         chainTxData = ChainTxData{
-            0,
-            0,
-            0
+            // Data from RPC: getchaintxstats (height 157862)
+            .nTime    = 1797063808,
+            .tx_count = 232203,
+            .dTxRate  = 0.0023438,
         };
     }
 };

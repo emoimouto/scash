@@ -110,99 +110,6 @@ static LRURandomXVMRef cache_rx_vm_fast;
 static LRURandomXDatasetRef cache_rx_dataset;
 
 
-std::vector<uint8_t> CheckProofOfWorkRandomXBatch(std::span<const CBlockHeader> headers, const Consensus::Params& params)
-{
-    if (!params.fPowRandomX || headers.size() <= 1) return {};
-
-    const int par = gArgs.GetIntArg("-par", 0);
-    unsigned int nThreads = (par > 0) ? static_cast<unsigned int>(par) : std::thread::hardware_concurrency();
-    if (nThreads <= 1) return {};
-    nThreads = std::min<unsigned int>(nThreads, 8);
-    nThreads = std::min<unsigned int>(nThreads, static_cast<unsigned int>(headers.size()));
-
-    std::vector<uint8_t> candidate(headers.size(), 0);
-    std::unordered_map<int32_t, RandomXCacheRef> epoch_caches;
-    size_t candidate_count = 0;
-
-    for (size_t i = 0; i < headers.size(); ++i) {
-        const CBlockHeader& block = headers[i];
-        bool fNegative = false, fOverflow = false;
-        arith_uint256 bnTarget;
-        bnTarget.SetCompact(block.nBits, &fNegative, &fOverflow);
-        if (fNegative || bnTarget == 0 || fOverflow || bnTarget > UintToArith256(params.powLimit)) continue;
-        if (block.hashRandomX.IsNull()) continue;
-        if (UintToArith256(GetRandomXCommitment(block)) > bnTarget) continue;
-
-        int32_t nEpoch = GetEpoch(block.nTime, params.nRandomXEpochDuration);
-        epoch_caches.emplace(nEpoch, nullptr);
-        if (epoch_caches.size() > 4) return {}; // Anti-DoS: fall back to sequential on abnormal epoch spread
-        candidate[i] = 1;
-        ++candidate_count;
-    }
-
-    if (candidate_count <= 1) return {};
-
-    InitRandomXCaches();
-    const randomx_flags flags = randomx_get_flags();
-    {
-        LOCK(rx_caches_mutex);
-        for (auto& [nEpoch, cacheRef] : epoch_caches) {
-            if (cache_rx_cache->contains(nEpoch)) {
-                cacheRef = cache_rx_cache->get(nEpoch).get();
-            } else {
-                randomx_cache* pCache = randomx_alloc_cache(flags);
-                if (!pCache) return {};
-                uint256 seedHash = GetSeedHash(nEpoch);
-                randomx_init_cache(pCache, seedHash.data(), seedHash.size());
-                cacheRef = std::make_shared<RandomXCacheWrapper>(pCache);
-                cache_rx_cache->insert(nEpoch, cacheRef);
-            }
-        }
-    }
-
-    std::vector<uint8_t> results(headers.size(), 0);
-    std::atomic<size_t> next_idx{0};
-    std::vector<std::thread> workers;
-    workers.reserve(nThreads);
-
-    for (unsigned int t = 0; t < nThreads; ++t) {
-        workers.emplace_back([&]() {
-            std::unordered_map<int32_t, randomx_vm*> local_vms;
-            while (true) {
-                size_t i = next_idx.fetch_add(1, std::memory_order_relaxed);
-                if (i >= headers.size()) break;
-                if (!candidate[i]) continue;
-
-                const CBlockHeader& block = headers[i];
-                int32_t nEpoch = GetEpoch(block.nTime, params.nRandomXEpochDuration);
-                auto it = local_vms.find(nEpoch);
-                randomx_vm* vm = nullptr;
-                if (it != local_vms.end()) {
-                    vm = it->second;
-                } else {
-                    vm = randomx_create_vm(flags, epoch_caches.at(nEpoch)->cache, NULL);
-                    local_vms[nEpoch] = vm;
-                }
-                if (!vm) continue;
-
-                char rx_hash[RANDOMX_HASH_SIZE];
-                CBlockHeader tmp(block);
-                tmp.hashRandomX.SetNull();
-                randomx_calculate_hash(vm, &tmp, sizeof(tmp), rx_hash);
-
-                if (memcmp(rx_hash, block.hashRandomX.begin(), RANDOMX_HASH_SIZE) == 0) {
-                    results[i] = 1;
-                }
-            }
-            for (auto& [_, vm] : local_vms) {
-                if (vm) randomx_destroy_vm(vm);
-            }
-        });
-    }
-    for (auto& w : workers) w.join();
-    return results;
-}
-
 // !SCASH END
 
 
@@ -850,5 +757,99 @@ bool CheckProofOfWorkRandomX(const CBlockHeader& block, const Consensus::Params&
 
     return true;
 }
+
+std::vector<uint8_t> CheckProofOfWorkRandomXBatch(std::span<const CBlockHeader> headers, const Consensus::Params& params)
+{
+    if (!params.fPowRandomX || headers.size() <= 1) return {};
+
+    const int par = gArgs.GetIntArg("-par", 0);
+    unsigned int nThreads = (par > 0) ? static_cast<unsigned int>(par) : std::thread::hardware_concurrency();
+    if (nThreads <= 1) return {};
+    nThreads = std::min<unsigned int>(nThreads, 8);
+    nThreads = std::min<unsigned int>(nThreads, static_cast<unsigned int>(headers.size()));
+
+    std::vector<uint8_t> candidate(headers.size(), 0);
+    std::unordered_map<int32_t, RandomXCacheRef> epoch_caches;
+    size_t candidate_count = 0;
+
+    for (size_t i = 0; i < headers.size(); ++i) {
+        const CBlockHeader& block = headers[i];
+        bool fNegative = false, fOverflow = false;
+        arith_uint256 bnTarget;
+        bnTarget.SetCompact(block.nBits, &fNegative, &fOverflow);
+        if (fNegative || bnTarget == 0 || fOverflow || bnTarget > UintToArith256(params.powLimit)) continue;
+        if (block.hashRandomX.IsNull()) continue;
+        if (UintToArith256(GetRandomXCommitment(block)) > bnTarget) continue;
+
+        int32_t nEpoch = GetEpoch(block.nTime, params.nRandomXEpochDuration);
+        epoch_caches.emplace(nEpoch, nullptr);
+        if (epoch_caches.size() > 4) return {}; // Anti-DoS: fall back to sequential on abnormal epoch spread
+        candidate[i] = 1;
+        ++candidate_count;
+    }
+
+    if (candidate_count <= 1) return {};
+
+    InitRandomXCaches();
+    const randomx_flags flags = randomx_get_flags();
+    {
+        LOCK(rx_caches_mutex);
+        for (auto& [nEpoch, cacheRef] : epoch_caches) {
+            if (cache_rx_cache->contains(nEpoch)) {
+                cacheRef = cache_rx_cache->get(nEpoch).get();
+            } else {
+                randomx_cache* pCache = randomx_alloc_cache(flags);
+                if (!pCache) return {};
+                uint256 seedHash = GetSeedHash(nEpoch);
+                randomx_init_cache(pCache, seedHash.data(), seedHash.size());
+                cacheRef = std::make_shared<RandomXCacheWrapper>(pCache);
+                cache_rx_cache->insert(nEpoch, cacheRef);
+            }
+        }
+    }
+
+    std::vector<uint8_t> results(headers.size(), 0);
+    std::atomic<size_t> next_idx{0};
+    std::vector<std::thread> workers;
+    workers.reserve(nThreads);
+
+    for (unsigned int t = 0; t < nThreads; ++t) {
+        workers.emplace_back([&]() {
+            std::unordered_map<int32_t, randomx_vm*> local_vms;
+            while (true) {
+                size_t i = next_idx.fetch_add(1, std::memory_order_relaxed);
+                if (i >= headers.size()) break;
+                if (!candidate[i]) continue;
+
+                const CBlockHeader& block = headers[i];
+                int32_t nEpoch = GetEpoch(block.nTime, params.nRandomXEpochDuration);
+                auto it = local_vms.find(nEpoch);
+                randomx_vm* vm = nullptr;
+                if (it != local_vms.end()) {
+                    vm = it->second;
+                } else {
+                    vm = randomx_create_vm(flags, epoch_caches.at(nEpoch)->cache, NULL);
+                    local_vms[nEpoch] = vm;
+                }
+                if (!vm) continue;
+
+                char rx_hash[RANDOMX_HASH_SIZE];
+                CBlockHeader tmp(block);
+                tmp.hashRandomX.SetNull();
+                randomx_calculate_hash(vm, &tmp, sizeof(tmp), rx_hash);
+
+                if (memcmp(rx_hash, block.hashRandomX.begin(), RANDOMX_HASH_SIZE) == 0) {
+                    results[i] = 1;
+                }
+            }
+            for (auto& [_, vm] : local_vms) {
+                if (vm) randomx_destroy_vm(vm);
+            }
+        });
+    }
+    for (auto& w : workers) w.join();
+    return results;
+}
+
 
 // !SCASH END

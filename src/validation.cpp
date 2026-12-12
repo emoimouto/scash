@@ -4343,7 +4343,7 @@ static bool ContextualCheckBlock(const CBlock& block, BlockValidationState& stat
     return true;
 }
 
-bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationState& state, CBlockIndex** ppindex, bool min_pow_checked)
+bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationState& state, CBlockIndex** ppindex, bool min_pow_checked, bool fPowAlreadyVerified)
 {
     AssertLockHeld(cs_main);
 
@@ -4364,15 +4364,17 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
         }
 
         // !SCASH
-        // Sanity check the pow commitment meets the target (cheap)
-        if (g_isRandomX && !CheckProofOfWorkRandomX(block, GetConsensus(), POW_VERIFY_COMMITMENT_ONLY)) {
-            state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
-            LogDebug(BCLog::VALIDATION, "%s: Consensus::CheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
-            return false;
-        }
-        else if (!CheckBlockHeader(block, state, GetConsensus())) {
-            LogDebug(BCLog::VALIDATION, "%s: Consensus::CheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
-            return false;
+        if (!fPowAlreadyVerified) {
+            // Sanity check the pow commitment meets the target (cheap)
+            if (g_isRandomX && !CheckProofOfWorkRandomX(block, GetConsensus(), POW_VERIFY_COMMITMENT_ONLY)) {
+                state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+                LogDebug(BCLog::VALIDATION, "%s: Consensus::CheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
+                return false;
+            }
+            else if (!CheckBlockHeader(block, state, GetConsensus())) {
+                LogDebug(BCLog::VALIDATION, "%s: Consensus::CheckBlockHeader: %s, %s\n", __func__, hash.ToString(), state.ToString());
+                return false;
+            }
         }
         // !SCASH END
 
@@ -4438,11 +4440,40 @@ bool ChainstateManager::AcceptBlockHeader(const CBlockHeader& block, BlockValida
 bool ChainstateManager::ProcessNewBlockHeaders(std::span<const CBlockHeader> headers, bool min_pow_checked, BlockValidationState& state, const CBlockIndex** ppindex)
 {
     AssertLockNotHeld(cs_main);
+    std::vector<uint8_t> pow_verified;
+    if (g_isRandomX && headers.size() > 1) {
+        std::vector<CBlockHeader> unknown_headers;
+        std::vector<size_t> unknown_indices;
+        {
+            LOCK(cs_main);
+            unknown_headers.reserve(headers.size());
+            unknown_indices.reserve(headers.size());
+            for (size_t i = 0; i < headers.size(); ++i) {
+                const uint256 hash = headers[i].GetHash();
+                if (hash != GetConsensus().hashGenesisBlock &&
+                    m_blockman.m_block_index.find(hash) == m_blockman.m_block_index.end()) {
+                    unknown_headers.push_back(headers[i]);
+                    unknown_indices.push_back(i);
+                }
+            }
+        }
+        if (unknown_headers.size() > 1) {
+            auto batch_res = CheckProofOfWorkRandomXBatch(unknown_headers, GetConsensus());
+            if (batch_res.size() == unknown_headers.size()) {
+                pow_verified.assign(headers.size(), 0);
+                for (size_t j = 0; j < unknown_indices.size(); ++j) {
+                    pow_verified[unknown_indices[j]] = batch_res[j];
+                }
+            }
+        }
+    }
     {
         LOCK(cs_main);
-        for (const CBlockHeader& header : headers) {
+        for (size_t i = 0; i < headers.size(); ++i) {
+            const CBlockHeader& header = headers[i];
             CBlockIndex *pindex = nullptr; // Use a temp pindex instead of ppindex to avoid a const_cast
-            bool accepted{AcceptBlockHeader(header, state, &pindex, min_pow_checked)};
+            const bool fPowOk = !pow_verified.empty() && pow_verified[i] == 1;
+            bool accepted{AcceptBlockHeader(header, state, &pindex, min_pow_checked, fPowOk)};
             CheckBlockIndex();
 
             if (!accepted) {

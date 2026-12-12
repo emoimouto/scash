@@ -77,6 +77,9 @@ bool CheckProofOfWorkRandomX(const CBlockHeader& block, const Consensus::Params&
 /** Calculate RandomX commitment of block */
 uint256 GetRandomXCommitment(const CBlockHeader& block, uint256 *inHash = nullptr);
 
+/** Batch-verify RandomX proof-of-work in parallel (returns empty on 1-core / skipped batches) */
+std::vector<uint8_t> CheckProofOfWorkRandomXBatch(std::span<const CBlockHeader> headers, const Consensus::Params& params);
+
 /**
  * Bitcoin cash's difficulty adjustment mechanism.
  */

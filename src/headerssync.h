@@ -25,10 +25,12 @@ struct CompressedHeader {
     uint32_t nTime{0};
     uint32_t nBits{0};
     uint32_t nNonce{0};
+    uint256 hashRandomX; // !SCASH
 
     CompressedHeader()
     {
         hashMerkleRoot.SetNull();
+        hashRandomX.SetNull(); // !SCASH
     }
 
     CompressedHeader(const CBlockHeader& header)
@@ -38,6 +40,7 @@ struct CompressedHeader {
         nTime = header.nTime;
         nBits = header.nBits;
         nNonce = header.nNonce;
+        hashRandomX = header.hashRandomX; // !SCASH
     }
 
     CBlockHeader GetFullHeader(const uint256& hash_prev_block) {
@@ -48,6 +51,7 @@ struct CompressedHeader {
         ret.nTime = nTime;
         ret.nBits = nBits;
         ret.nNonce = nNonce;
+        ret.hashRandomX = hashRandomX; // !SCASH
         return ret;
     };
 };

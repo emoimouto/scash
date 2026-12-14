@@ -9,7 +9,7 @@ Scash Core 2.3.2 is a performance, security, and build-hygiene update to Scash 2
 - **Mainnet `nMinimumChainWork` (`src/kernel/chainparams.cpp`)**: Anchored at block `157000`, enabling Bitcoin Core's anti-DoS headers pre-sync protection against low-work fake chains.
 
 ### Faster IBD & Accurate Sync Progress
-- **Parallel RandomX Header Verification (`src/pow.cpp`, `src/validation.cpp`)**: Pre-verifies unknown header batches across up to 8 CPU cores outside `cs_main` using a shared read-only `randomx_cache` and lightweight per-thread VMs, dramatically speeding up fresh IBD and preventing peer timeouts.
+- **Parallel RandomX Header Verification (`src/pow.cpp`, `src/validation.cpp`)**: Pre-verifies unknown header batches across up to 8 cores (or 40% of threads, up to 64, on high-core-count CPUs) outside `cs_main` using a shared read-only `randomx_cache` and lightweight per-thread VMs, dramatically speeding up fresh IBD and preventing peer timeouts.
   - **1-Core / Low-RAM Safe**: Automatically falls back to the single-threaded path on 1-core devices (e.g., Raspberry Pi) or `-par=1` with zero extra threads or RAM.
   - **Anti-DoS Safeguards**: Skips already-known headers, rejects invalid `nBits`/commitments before touching RandomX, and falls back to sequential verification if a batch spans > 4 epochs.
 - **Mainnet `chainTxData` (`src/kernel/chainparams.cpp`)**: Populated from mainnet height `157862`, fixing the `"Progress: 100.00% / Estimated time left: Unknown"` UI quirk during IBD.

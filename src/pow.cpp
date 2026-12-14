@@ -418,6 +418,16 @@ bool PermittedDifficultyTransition(const Consensus::Params& params, int64_t heig
 {
     if (params.fPowAllowMinDifficultyBlocks) return true;
 
+    // !SCASH
+    // Under ASERT DAA, difficulty adjusts every block based on timestamps,
+    // which are not available during presync. Check compact target bounds here;
+    // CheckProofOfWork verifies PoW in presync and GetNextASERTWorkRequired
+    // enforces exact ASERT consensus rules during redownload.
+    if (params.asertAnchorParams && height >= params.nASERTActivationHeight) {
+        return DeriveTarget(new_nbits, params.powLimit).has_value();
+    }
+    // !SCASH END
+
     if (height % params.DifficultyAdjustmentInterval() == 0) {
         int64_t smallest_timespan = params.nPowTargetTimespan/4;
         int64_t largest_timespan = params.nPowTargetTimespan*4;
@@ -763,9 +773,14 @@ std::vector<uint8_t> CheckProofOfWorkRandomXBatch(std::span<const CBlockHeader> 
     if (!params.fPowRandomX || headers.size() <= 1) return {};
 
     const int par = gArgs.GetIntArg("-par", 0);
-    unsigned int nThreads = (par > 0) ? static_cast<unsigned int>(par) : std::thread::hardware_concurrency();
+    unsigned int nThreads;
+    if (par > 0) {
+        nThreads = std::min<unsigned int>(static_cast<unsigned int>(par), 64);
+    } else {
+        unsigned int hw = std::thread::hardware_concurrency();
+        nThreads = (hw > 8) ? std::min<unsigned int>(std::max<unsigned int>(8, (hw * 40) / 100), 64) : hw;
+    }
     if (nThreads <= 1) return {};
-    nThreads = std::min<unsigned int>(nThreads, 8);
     nThreads = std::min<unsigned int>(nThreads, static_cast<unsigned int>(headers.size()));
 
     std::vector<uint8_t> candidate(headers.size(), 0);
